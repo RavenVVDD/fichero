@@ -1,0 +1,11 @@
+node_modules/
+dist/
+release/
+chrome_dom.html
+search_dom.html
+testdom.html
+testdom2.html
+chrome_err.txt
+search_err.txt
+testerr.txt
+testerr2.txt
