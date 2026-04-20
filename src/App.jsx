@@ -9,14 +9,14 @@ db.version(1).stores({
 })
 
 const motivationalQuotes = [
-  "Â¡Cada minuto cuenta en tu camino al Ã©xito!",
-  "Â¡Tu esfuerzo vale oro, sigue asÃ­!",
-  "Â¡El tiempo es tu aliado, Ãºsalo sabiamente!",
-  "Â¡Cada hora trabajada es un paso hacia tus sueÃ±os!",
-  "Â¡Tu dedicaciÃ³n es inspiradora!",
-  "Â¡El Ã©xito se construye minuto a minuto!",
-  "Â¡Sigue brillando, tu trabajo lo vale!",
-  "Â¡Cada dÃ­a es una nueva oportunidad!"
+  "¡Cada minuto cuenta en tu camino al éxito!",
+  "¡Tu esfuerzo vale oro, sigue así!",
+  "¡El tiempo es tu aliado, úsalo sabiamente!",
+  "¡Cada hora trabajada es un paso hacia tus sueños!",
+  "¡Tu dedicación es inspiradora!",
+  "¡El éxito se construye minuto a minuto!",
+  "¡Sigue brillando, tu trabajo lo vale!",
+  "¡Cada día es una nueva oportunidad!"
 ]
 
 const defaultSettings = {
@@ -364,7 +364,7 @@ function App() {
       <div className="max-w-4xl mx-auto">
         <div className="text-center mb-8">
           <h1 className="text-5xl md:text-6xl font-pop text-luxury-gold drop-shadow-lg mb-4">
-            ðŸ• FICHERO
+            🕐 FICHERO
           </h1>
           <p className="text-xl md:text-2xl text-luxury-gold font-bold bg-luxury-black/50 rounded-full px-6 py-3 inline-block">
             {quote}
@@ -424,7 +424,7 @@ function App() {
           </div>
 
           <div className="bg-gradient-to-r from-luxury-black-light/50 to-luxury-gray/30 rounded-2xl p-6">
-            <h3 className="text-2xl font-pop text-luxury-gold mb-4">Horarios del dÃ­a</h3>
+            <h3 className="text-2xl font-pop text-luxury-gold mb-4">Horarios del día</h3>
             <div className="grid grid-cols-2 gap-6">
               <div className="text-center">
                 <p className="text-lg font-bold text-luxury-gray-light mb-2">Entrada</p>
@@ -518,7 +518,7 @@ function App() {
 
                 <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-center">
                   <div>
-                    <p className="text-lg font-bold text-luxury-gray-light">Se deberÃ­a cobrar</p>
+                    <p className="text-lg font-bold text-luxury-gray-light">Se debería cobrar</p>
                     <p className="text-4xl font-pop text-luxury-gold">
                       ${currentEntryBalance.expectedAmount.toLocaleString()}
                     </p>
@@ -541,7 +541,7 @@ function App() {
 
                 <div className="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <p className="text-lg font-bold text-luxury-gray-light mb-2">Dinero pagado ese dÃ­a</p>
+                    <p className="text-lg font-bold text-luxury-gray-light mb-2">Dinero pagado ese día</p>
                     <input
                       type="number"
                       min="0"
@@ -555,12 +555,12 @@ function App() {
                     />
                   </div>
                   <div className="bg-luxury-gold/10 rounded-2xl p-4 border border-luxury-gold/30 text-center">
-                    <p className="text-lg font-bold text-luxury-gray-light">A cuenta para el dÃ­a siguiente</p>
+                    <p className="text-lg font-bold text-luxury-gray-light">A cuenta para el día siguiente</p>
                     <p className="text-4xl font-pop text-luxury-gold">
                       ${currentEntryBalance.newCredit.toLocaleString()}
                     </p>
                     <p className="text-sm text-luxury-gray mt-2">
-                      Se descuenta automÃ¡ticamente del prÃ³ximo dÃ­a trabajado.
+                      Se descuenta automáticamente del próximo día trabajado.
                     </p>
                   </div>
                 </div>
@@ -570,7 +570,7 @@ function App() {
         </div>
 
         <div className="bg-luxury-black-light rounded-3xl shadow-2xl p-6 md:p-8 mb-6">
-          <h2 className="text-3xl font-pop text-luxury-gold mb-6 text-center">ðŸ“Š Resumen de {monthLabel}</h2>
+          <h2 className="text-3xl font-pop text-luxury-gold mb-6 text-center">📊 Resumen de {monthLabel}</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="bg-luxury-black rounded-2xl p-6 text-center">
               <p className="text-lg font-bold text-luxury-gray-light mb-2">Horas reales trabajadas</p>
@@ -658,10 +658,10 @@ function App() {
         </div>
 
         <div className="bg-luxury-black-light rounded-3xl shadow-2xl p-6 md:p-8">
-          <h2 className="text-3xl font-pop text-luxury-gold mb-6 text-center">ðŸ“‹ Historial</h2>
+          <h2 className="text-3xl font-pop text-luxury-gold mb-6 text-center">📋 Historial</h2>
           <div className="space-y-3 max-h-96 overflow-y-auto">
             {runningEntries.length === 0 ? (
-              <p className="text-center text-luxury-gray text-lg">No hay registros aÃºn</p>
+              <p className="text-center text-luxury-gray text-lg">No hay registros aún</p>
             ) : (
               runningEntries
                 .slice()
