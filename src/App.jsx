@@ -30,6 +30,7 @@ function App() {
   const [hourlyRate, setHourlyRate] = useState(1000)
   const [fridayBonus, setFridayBonus] = useState(25000)
   const [editingEntry, setEditingEntry] = useState(null)
+  const [timeDrafts, setTimeDrafts] = useState({ clockIn: '', clockOut: '' })
   const [currentTime, setCurrentTime] = useState(new Date())
   const [quote, setQuote] = useState('')
   const [isDataLoaded, setIsDataLoaded] = useState(false)
@@ -147,17 +148,10 @@ function App() {
     saveData()
   }, [entries, hourlyRate, fridayBonus, isDataLoaded])
 
-  const getCurrentEntry = () => entries.find((entry) => entry.date === currentDate)
-
-  const updateEntry = (date, updatedEntry) => {
-    setEntries((currentEntries) =>
-      currentEntries.map((entry) => (entry.date === date ? updatedEntry : entry))
-    )
-  }
-
   const ensureEntryDefaults = (entry) => ({
     ...entry,
     discountedMinutes: Number(entry?.discountedMinutes) || 0,
+    isLastDayOfWeek: Boolean(entry?.isLastDayOfWeek),
     paidAmount:
       entry?.paidAmount === '' || entry?.paidAmount === null || entry?.paidAmount === undefined
         ? null
@@ -172,6 +166,7 @@ function App() {
         clockIn: null,
         clockOut: null,
         discountedMinutes: 0,
+        isLastDayOfWeek: false,
         paidAmount: null
       }
     )
@@ -203,6 +198,42 @@ function App() {
     upsertEntry(currentDate, { clockOut: timeStr })
   }
 
+  const startEditingTime = (field) => {
+    setTimeDrafts((currentDrafts) => ({
+      ...currentDrafts,
+      [field]: currentEntry[field] || ''
+    }))
+    setEditingEntry(field)
+  }
+
+  const cancelEditingTime = () => {
+    setEditingEntry(null)
+  }
+
+  const saveEditingTime = (field) => {
+    const draftValue = (timeDrafts[field] || '').trim()
+
+    if (draftValue === '') {
+      upsertEntry(currentDate, { [field]: null })
+      setEditingEntry(null)
+      return
+    }
+
+    if (!/^\d{2}:\d{2}$/.test(draftValue)) return
+
+    upsertEntry(currentDate, { [field]: draftValue })
+    setEditingEntry(null)
+  }
+
+  const selectHistoryEntry = (date) => {
+    setCurrentDate(date)
+    setEditingEntry(null)
+
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }
+
   const calculateWorkedMinutes = (clockIn, clockOut, discountedMinutes = 0) => {
     if (!clockIn || !clockOut) return 0
     const [inH, inM] = clockIn.split(':').map(Number)
@@ -216,13 +247,83 @@ function App() {
 
   const roundToHalfHour = (hours) => Math.round(hours * 2) / 2
 
-  const isFriday = (dateString) => {
-    if (!dateString) return false
+  const getDateParts = (dateString) => {
+    if (!dateString) return null
     const [year, month, day] = dateString.split('-').map(Number)
-    return new Date(year, month - 1, day).getDay() === 5
+    return { year, month, day }
   }
 
-  const calculateEntryAmounts = (entry) => {
+  const getDayOfWeek = (dateString) => {
+    const parts = getDateParts(dateString)
+    if (!parts) return null
+    return new Date(parts.year, parts.month - 1, parts.day).getDay()
+  }
+
+  const isWeekdayBonusEligible = (dateString) => {
+    const dayOfWeek = getDayOfWeek(dateString)
+    return dayOfWeek !== null && dayOfWeek >= 1 && dayOfWeek <= 5
+  }
+
+  const getWeekKey = (dateString) => {
+    const parts = getDateParts(dateString)
+    if (!parts) return ''
+
+    const date = new Date(parts.year, parts.month - 1, parts.day)
+    const dayOfWeek = date.getDay()
+    const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek
+    date.setDate(date.getDate() + diffToMonday)
+
+    const mondayYear = date.getFullYear()
+    const mondayMonth = String(date.getMonth() + 1).padStart(2, '0')
+    const mondayDay = String(date.getDate()).padStart(2, '0')
+    return `${mondayYear}-${mondayMonth}-${mondayDay}`
+  }
+
+  const toggleLastDayOfWeek = (date, checked) => {
+    const selectedWeekKey = getWeekKey(date)
+
+    setEntries((currentEntries) => {
+      const normalizedEntries = currentEntries.map(ensureEntryDefaults)
+      const hasCurrentEntry = normalizedEntries.some((entry) => entry.date === date)
+      const seededEntries = hasCurrentEntry
+        ? normalizedEntries
+        : [...normalizedEntries, ensureEntryDefaults(getOrCreateEntryForDate(date))]
+
+      return seededEntries.map((entry) => {
+        if (getWeekKey(entry.date) !== selectedWeekKey) return entry
+
+        if (!checked) {
+          return entry.date === date ? { ...entry, isLastDayOfWeek: false } : entry
+        }
+
+        return {
+          ...entry,
+          isLastDayOfWeek: entry.date === date
+        }
+      })
+    })
+  }
+
+  const getWeeklyBonusDates = (sourceEntries) => {
+    const manualBonusDayByWeek = new Map()
+
+    sourceEntries
+      .map(ensureEntryDefaults)
+      .forEach((entry) => {
+        if (entry.isLastDayOfWeek && isWeekdayBonusEligible(entry.date)) {
+          const weekKey = getWeekKey(entry.date)
+          const currentManualDay = manualBonusDayByWeek.get(weekKey)
+
+          if (!currentManualDay || entry.date > currentManualDay) {
+            manualBonusDayByWeek.set(weekKey, entry.date)
+          }
+        }
+      })
+
+    return new Set(manualBonusDayByWeek.values())
+  }
+
+  const calculateEntryAmounts = (entry, weeklyBonusDates = new Set()) => {
     const normalizedEntry = ensureEntryDefaults(entry)
     const workedHours = calculateHours(
       normalizedEntry.clockIn,
@@ -230,7 +331,11 @@ function App() {
       normalizedEntry.discountedMinutes
     )
     const nominalHours = roundToHalfHour(workedHours)
-    const bonusAmount = workedHours > 0 && isFriday(normalizedEntry.date) ? fridayBonus : 0
+    const bonusAmount =
+      weeklyBonusDates.has(normalizedEntry.date) &&
+      (workedHours > 0 || normalizedEntry.isLastDayOfWeek)
+        ? fridayBonus
+        : 0
     const expectedAmount = Math.round(nominalHours * hourlyRate) + bonusAmount
 
     return {
@@ -255,12 +360,14 @@ function App() {
     const sortedEntries = [...sourceEntries]
       .map(ensureEntryDefaults)
       .sort((a, b) => new Date(a.date) - new Date(b.date))
+    const weeklyBonusDates = getWeeklyBonusDates(sortedEntries)
 
     let carryover = 0
 
     return sortedEntries.map((entry) => {
       const hasWorkedDay = Boolean(entry.clockIn && entry.clockOut)
-      const { workedHours, nominalHours, expectedAmount, bonusAmount } = calculateEntryAmounts(entry)
+      const { workedHours, nominalHours, expectedAmount, bonusAmount } =
+        calculateEntryAmounts(entry, weeklyBonusDates)
       const carryoverBefore = carryover
       const carryoverConsumed = Math.min(carryoverBefore, expectedAmount)
       const amountAfterCarryover = Math.max(0, expectedAmount - carryoverBefore)
@@ -341,15 +448,19 @@ function App() {
 
   const runningEntries = buildRunningEntries(entries)
   const currentEntry = ensureEntryDefaults(getOrCreateEntryForDate(currentDate))
+  const previewEntries = buildRunningEntries([
+    ...entries.filter((entry) => entry.date !== currentDate),
+    currentEntry
+  ])
   const currentEntryBalance =
-    runningEntries.find((entry) => entry.date === currentDate) || {
+    previewEntries.find((entry) => entry.date === currentDate) || {
       ...currentEntry,
-      hasWorkedDay: Boolean(currentEntry.clockIn && currentEntry.clockOut),
+      hasWorkedDay: false,
       ...calculateEntryAmounts(currentEntry),
       carryoverBefore: 0,
       carryoverConsumed: 0,
-      amountAfterCarryover: calculateEntryAmounts(currentEntry).expectedAmount,
-      paidAmount: currentEntry.paidAmount ?? calculateEntryAmounts(currentEntry).expectedAmount,
+      amountAfterCarryover: 0,
+      paidAmount: 0,
       newCredit: 0,
       carryoverAfter: 0
     }
@@ -396,7 +507,7 @@ function App() {
 
           <div className="flex items-center gap-4 mb-8 bg-luxury-black-light/50 rounded-2xl p-4">
             <DollarSign className="w-6 h-6 text-luxury-gold" />
-            <label className="text-lg font-bold text-luxury-gold">Bono viernes:</label>
+            <label className="text-lg font-bold text-luxury-gold">Bono semanal:</label>
             <input
               type="number"
               value={fridayBonus}
@@ -431,17 +542,33 @@ function App() {
                 {editingEntry === 'clockIn' ? (
                   <input
                     type="time"
-                    value={currentEntry.clockIn || ''}
-                    onChange={(e) => {
-                      updateEntry(currentDate, { ...currentEntry, clockIn: e.target.value })
-                      setEditingEntry(null)
+                    value={timeDrafts.clockIn}
+                    onChange={(e) =>
+                      setTimeDrafts((currentDrafts) => ({
+                        ...currentDrafts,
+                        clockIn: e.target.value
+                      }))
+                    }
+                    onBlur={() => saveEditingTime('clockIn')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        saveEditingTime('clockIn')
+                      }
+
+                      if (e.key === 'Escape') {
+                        e.preventDefault()
+                        cancelEditingTime()
+                      }
                     }}
+                    autoFocus
+                    step="60"
                     className="text-3xl font-bold text-luxury-gold border-2 border-luxury-gold bg-luxury-black-light rounded-xl px-4 py-2"
                   />
                 ) : (
                   <div
                     className="text-3xl font-bold text-luxury-gold cursor-pointer hover:bg-luxury-gold/10 rounded-xl px-4 py-2"
-                    onClick={() => setEditingEntry('clockIn')}
+                    onClick={() => startEditingTime('clockIn')}
                   >
                     {currentEntry.clockIn || '--:--'}
                     <Edit2 className="w-5 h-5 inline ml-2" />
@@ -453,17 +580,33 @@ function App() {
                 {editingEntry === 'clockOut' ? (
                   <input
                     type="time"
-                    value={currentEntry.clockOut || ''}
-                    onChange={(e) => {
-                      updateEntry(currentDate, { ...currentEntry, clockOut: e.target.value })
-                      setEditingEntry(null)
+                    value={timeDrafts.clockOut}
+                    onChange={(e) =>
+                      setTimeDrafts((currentDrafts) => ({
+                        ...currentDrafts,
+                        clockOut: e.target.value
+                      }))
+                    }
+                    onBlur={() => saveEditingTime('clockOut')}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        saveEditingTime('clockOut')
+                      }
+
+                      if (e.key === 'Escape') {
+                        e.preventDefault()
+                        cancelEditingTime()
+                      }
                     }}
+                    autoFocus
+                    step="60"
                     className="text-3xl font-bold text-luxury-gold border-2 border-luxury-gold bg-luxury-black-light rounded-xl px-4 py-2"
                   />
                 ) : (
                   <div
                     className="text-3xl font-bold text-luxury-gold cursor-pointer hover:bg-luxury-gold/10 rounded-xl px-4 py-2"
-                    onClick={() => setEditingEntry('clockOut')}
+                    onClick={() => startEditingTime('clockOut')}
                   >
                     {currentEntry.clockOut || '--:--'}
                     <Edit2 className="w-5 h-5 inline ml-2" />
@@ -486,6 +629,16 @@ function App() {
                 className="text-2xl font-bold border-2 border-luxury-gold bg-luxury-black-light text-luxury-gold rounded-xl px-4 py-2 w-full md:w-48 focus:outline-none focus:ring-4 focus:ring-luxury-gold/30"
               />
             </div>
+
+            <label className="mt-6 flex items-center gap-3 text-lg font-bold text-luxury-gray-light">
+              <input
+                type="checkbox"
+                checked={currentEntry.isLastDayOfWeek}
+                onChange={(e) => toggleLastDayOfWeek(currentDate, e.target.checked)}
+                className="h-5 w-5 rounded border-2 border-luxury-gold bg-luxury-black-light text-luxury-gold focus:ring-4 focus:ring-luxury-gold/30"
+              />
+              Ultimo dia de la semana
+            </label>
 
             {currentEntry.clockIn && currentEntry.clockOut && (
               <div className="mt-6 pt-6 border-t-2 border-luxury-gray/30">
@@ -532,7 +685,7 @@ function App() {
                 </div>
                 {currentEntryBalance.bonusAmount > 0 && (
                   <div className="mt-4 text-center">
-                    <p className="text-lg font-bold text-luxury-gray-light">Bono viernes incluido</p>
+                    <p className="text-lg font-bold text-luxury-gray-light">Bono semanal incluido</p>
                     <p className="text-3xl font-pop text-luxury-gold">
                       ${currentEntryBalance.bonusAmount.toLocaleString()}
                     </p>
@@ -649,7 +802,7 @@ function App() {
           </div>
           <div className="mt-6">
             <div className="text-center bg-luxury-gold/10 rounded-2xl p-4 border border-luxury-gold/30">
-              <p className="text-lg font-bold text-luxury-gray-light">Bonos viernes en {monthLabel}</p>
+              <p className="text-lg font-bold text-luxury-gray-light">Bonos semanales en {monthLabel}</p>
               <p className="text-5xl font-pop text-luxury-gold">
                 ${monthlyBalance.bonusAmount.toLocaleString()}
               </p>
@@ -669,13 +822,23 @@ function App() {
                 .map((entry) => (
                   <div
                     key={entry.date}
-                    className={`bg-gradient-to-r ${entry.date === currentDate ? 'from-luxury-gold/20 to-luxury-gold-dark/20' : 'from-luxury-black to-luxury-black-light'} rounded-xl p-4 flex items-center justify-between border ${entry.date === currentDate ? 'border-luxury-gold/50' : 'border-luxury-gray/30'}`}
+                    className={`bg-gradient-to-r ${entry.date === currentDate ? 'from-luxury-gold/20 to-luxury-gold-dark/20' : 'from-luxury-black to-luxury-black-light'} rounded-xl p-4 flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between border ${entry.date === currentDate ? 'border-luxury-gold/50' : 'border-luxury-gray/30'}`}
                   >
-                    <div className="flex items-center gap-4">
-                      <Calendar className="w-5 h-5 text-luxury-gold" />
-                      <span className="font-bold text-lg text-luxury-gray-light">{entry.date}</span>
+                    <div className="flex items-center gap-4 justify-between xl:justify-start">
+                      <div className="flex items-center gap-4">
+                        <Calendar className="w-5 h-5 text-luxury-gold" />
+                        <span className="font-bold text-lg text-luxury-gray-light">{entry.date}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => selectHistoryEntry(entry.date)}
+                        className="xl:hidden inline-flex items-center gap-2 rounded-lg border border-luxury-gold/40 px-3 py-2 text-sm font-bold text-luxury-gold hover:bg-luxury-gold/10 transition-colors"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                        Editar
+                      </button>
                     </div>
-                    <div className="flex items-center gap-6">
+                    <div className="flex items-center gap-4 flex-wrap xl:flex-nowrap">
                       <div className="text-center">
                         <p className="text-sm font-bold text-luxury-gray">Entrada</p>
                         <p className="text-xl font-bold text-luxury-gold">{entry.clockIn || '--:--'}</p>
@@ -726,6 +889,14 @@ function App() {
                           </div>
                         </>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => selectHistoryEntry(entry.date)}
+                        className="hidden xl:inline-flex items-center gap-2 rounded-lg border border-luxury-gold/40 px-3 py-2 text-sm font-bold text-luxury-gold hover:bg-luxury-gold/10 transition-colors"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                        Editar
+                      </button>
                     </div>
                   </div>
                 ))
